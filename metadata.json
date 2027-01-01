@@ -1,0 +1,6 @@
+{
+  "name": "Panrita Design Studio",
+  "description": "Studio branding dan desain grafis di Makassar untuk UMKM hingga bisnis berkembang. Jelajahi portofolio, katalog layanan, estimasi biaya instan, dan lacak progres pesanan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

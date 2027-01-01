@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+  }
+
+  button,
+  a {
+    cursor: pointer;
+  }
+}
+
+/* Smooth 3D perspective stage for Panrita logo mark */
+.logo-stage {
+  perspective: 900px;
+}
+
+.logo-3d {
+  transform-style: preserve-3d;
+  transform: rotateY(-20deg);
+  will-change: transform;
+}
+
+.logo-3d-slice {
+  position: absolute;
+  inset: 0;
+  background-image: url("/assets/panrita/logo.png");
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .logo-3d {
+    transform: rotateY(-18deg) !important;
+  }
+}

@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "OrderTracker": {
+      "title": "OrderTracker",
+      "description": "Public-safe tracking record for a Panrita Design Studio project, keyed by {CODE}_{WA4}.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Unique project tracking code (e.g., PRJ-4821).",
+          "minLength": 5,
+          "maxLength": 20,
+          "pattern": "^PRJ-[0-9A-Z]{4,10}$"
+        },
+        "waLast4": {
+          "type": "string",
+          "description": "Last 4 digits of client WhatsApp number for lookup verification.",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "clientName": {
+          "type": "string",
+          "description": "Client display name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "brandName": {
+          "type": "string",
+          "description": "Client brand or business name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "tierLabel": {
+          "type": "string",
+          "description": "Selected pricing tier label.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "itemsSummary": {
+          "type": "array",
+          "description": "Bounded list of ordered design items and add-ons (1 to 20 entries)."
+        },
+        "priceRange": {
+          "type": "string",
+          "description": "Formatted estimated price range in IDR.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "stage": {
+          "type": "integer",
+          "description": "Workflow stage: 0 Brief & Invoice, 1 Proses Desain, 2 Tinjau & Revisi, 3 File Final."
+        },
+        "paymentStatus": {
+          "type": "string",
+          "description": "Payment verification status managed by admin.",
+          "enum": ["Menunggu DP", "DP 50% Diterima", "Lunas"],
+          "maxLength": 30
+        },
+        "finalFileUrl": {
+          "type": "string",
+          "description": "Optional HTTPS download URL for final watermark-free files.",
+          "maxLength": 300
+        },
+        "adminReply": {
+          "type": "string",
+          "description": "Optional latest status message or feedback from the studio admin.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was last updated."
+        }
+      },
+      "required": [
+        "code",
+        "waLast4",
+        "clientName",
+        "brandName",
+        "tierLabel",
+        "itemsSummary",
+        "priceRange",
+        "stage",
+        "paymentStatus",
+        "finalFileUrl",
+        "adminReply",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderPrivate": {
+      "title": "OrderPrivate",
+      "description": "Admin-only PII document storing the client's full WhatsApp number and internal admin note.",
+      "type": "object",
+      "properties": {
+        "trackerId": {
+          "type": "string",
+          "description": "Matching document ID in order_trackers.",
+          "minLength": 10,
+          "maxLength": 30,
+          "pattern": "^PRJ-[0-9A-Z]{4,10}_[0-9]{4}$"
+        },
+        "whatsappFull": {
+          "type": "string",
+          "description": "Full client WhatsApp phone number (digits only).",
+          "minLength": 8,
+          "maxLength": 18,
+          "pattern": "^[0-9]{8,18}$"
+        },
+        "internalNote": {
+          "type": "string",
+          "description": "Admin-only internal production note.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["trackerId", "whatsappFull", "internalNote", "createdAt", "updatedAt"]
+    },
+    "OrderNote": {
+      "title": "OrderNote",
+      "description": "Revision or discussion message attached to an order tracker.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Message body.",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "authorRole": {
+          "type": "string",
+          "description": "Sender role.",
+          "enum": ["client", "admin"],
+          "maxLength": 10
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Sender display name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when note was posted."
+        }
+      },
+      "required": ["text", "authorRole", "authorName", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted admin allowlist document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Verified Google email address of the admin.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "description": "Role marker.",
+          "enum": ["admin"],
+          "maxLength": 20
+        }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/order_trackers/{trackerId}": {
+      "schema": { "$ref": "#/entities/OrderTracker" },
+      "description": "Public-safe order status tracker keyed by {CODE}_{WA4}. List access is restricted to admins."
+    },
+    "/order_trackers/{trackerId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/OrderNote" },
+      "description": "Revision notes and admin replies under a specific order tracker."
+    },
+    "/order_private/{trackerId}": {
+      "schema": { "$ref": "#/entities/OrderPrivate" },
+      "description": "PII-isolated full WhatsApp contact and internal studio notes. Read/update/delete restricted strictly to admins."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Trusted admin UID registry for role verification."
+    }
+  }
+}

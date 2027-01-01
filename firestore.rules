@@ -1,0 +1,308 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Reusable Global Helpers (Zero-Trust & Denial-of-Wallet Ordering)
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTrackerId(id) {
+      return id is string
+        && id.size() >= 10
+        && id.size() <= 30
+        && id.matches('^PRJ-[0-9A-Z]{4,10}_[0-9]{4}$');
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'fajararifsy@gmail.com'
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints (Called on BOTH create and update)
+    // ------------------------------------------------------------------
+    function isValidOrderTracker(data, trackerId) {
+      return data.keys().hasAll([
+          'code',
+          'waLast4',
+          'clientName',
+          'brandName',
+          'tierLabel',
+          'itemsSummary',
+          'priceRange',
+          'stage',
+          'paymentStatus',
+          'finalFileUrl',
+          'adminReply',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code',
+          'waLast4',
+          'clientName',
+          'brandName',
+          'tierLabel',
+          'itemsSummary',
+          'priceRange',
+          'stage',
+          'paymentStatus',
+          'finalFileUrl',
+          'adminReply',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.code is string
+        && data.code.size() >= 5
+        && data.code.size() <= 20
+        && data.code.matches('^PRJ-[0-9A-Z]{4,10}$')
+        && data.waLast4 is string
+        && data.waLast4.size() == 4
+        && data.waLast4.matches('^[0-9]{4}$')
+        && trackerId == data.code + '_' + data.waLast4
+        && data.clientName is string
+        && data.clientName.size() >= 1
+        && data.clientName.size() <= 80
+        && data.brandName is string
+        && data.brandName.size() >= 1
+        && data.brandName.size() <= 100
+        && data.tierLabel is string
+        && data.tierLabel.size() >= 1
+        && data.tierLabel.size() <= 60
+        && data.itemsSummary is list
+        && data.itemsSummary.size() >= 1
+        && data.itemsSummary.size() <= 20
+        && data.itemsSummary[0] is string
+        && data.itemsSummary[0].size() >= 1
+        && data.itemsSummary[0].size() <= 160
+        && data.priceRange is string
+        && data.priceRange.size() >= 1
+        && data.priceRange.size() <= 80
+        && data.stage is int
+        && data.stage >= 0
+        && data.stage <= 3
+        && data.paymentStatus is string
+        && data.paymentStatus.size() <= 30
+        && data.paymentStatus in ['Menunggu DP', 'DP 50% Diterima', 'Lunas']
+        && data.finalFileUrl is string
+        && data.finalFileUrl.size() <= 300
+        && (data.finalFileUrl == '' || data.finalFileUrl.matches('^https://.*'))
+        && data.adminReply is string
+        && data.adminReply.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderPrivate(data, trackerId) {
+      return data.keys().hasAll([
+          'trackerId',
+          'whatsappFull',
+          'internalNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'trackerId',
+          'whatsappFull',
+          'internalNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.trackerId is string
+        && data.trackerId == trackerId
+        && data.trackerId.size() >= 10
+        && data.trackerId.size() <= 30
+        && data.trackerId.matches('^PRJ-[0-9A-Z]{4,10}_[0-9]{4}$')
+        && data.whatsappFull is string
+        && data.whatsappFull.size() >= 8
+        && data.whatsappFull.size() <= 18
+        && data.whatsappFull.matches('^[0-9]{8,18}$')
+        && data.internalNote is string
+        && data.internalNote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderNote(data) {
+      return data.keys().hasAll([
+          'text',
+          'authorRole',
+          'authorName',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'text',
+          'authorRole',
+          'authorName',
+          'createdAt'
+        ])
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 500
+        && data.authorRole is string
+        && data.authorRole.size() <= 10
+        && data.authorRole in ['client', 'admin']
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role'])
+        && data.keys().hasOnly(['email', 'role'])
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 120
+        && data.role is string
+        && data.role.size() <= 20
+        && data.role == 'admin';
+    }
+
+    // ------------------------------------------------------------------
+    // /order_trackers/{trackerId}
+    // Public-safe tracking info keyed by {CODE}_{WA4}
+    // ------------------------------------------------------------------
+    match /order_trackers/{trackerId} {
+      // Single-doc get requires exact {CODE}_{WA4} ID (no scraping/enumeration)
+      allow get: if isValidTrackerId(trackerId);
+
+      // List access restricted strictly to verified admins
+      allow list: if isAdmin();
+
+      // Anyone can submit a new order, forced to initial state & server timestamps
+      allow create: if isValidTrackerId(trackerId)
+        && isValidOrderTracker(incoming(), trackerId)
+        && incoming().stage == 0
+        && incoming().paymentStatus == 'Menunggu DP'
+        && incoming().finalFileUrl == ''
+        && incoming().adminReply == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Only admins can update order progress, payment status, replies, or file URL
+      allow update: if isAdmin()
+        && isValidTrackerId(trackerId)
+        && isValidOrderTracker(incoming(), trackerId)
+        && incoming().code == existing().code
+        && incoming().waLast4 == existing().waLast4
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'clientName',
+          'brandName',
+          'tierLabel',
+          'itemsSummary',
+          'priceRange',
+          'stage',
+          'paymentStatus',
+          'finalFileUrl',
+          'adminReply',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidTrackerId(trackerId);
+
+      // ----------------------------------------------------------------
+      // /order_trackers/{trackerId}/notes/{noteId}
+      // Revision & admin discussion thread
+      // ----------------------------------------------------------------
+      match /notes/{noteId} {
+        allow get: if isValidTrackerId(trackerId)
+          && isValidId(noteId)
+          && exists(/databases/$(database)/documents/order_trackers/$(trackerId));
+
+        allow list: if isValidTrackerId(trackerId)
+          && (isAdmin() || exists(/databases/$(database)/documents/order_trackers/$(trackerId)));
+
+        allow create: if isValidTrackerId(trackerId)
+          && isValidId(noteId)
+          && isValidOrderNote(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/order_trackers/$(trackerId))
+          && (
+            (isAdmin() && incoming().authorRole == 'admin')
+            || (
+              incoming().authorRole == 'client'
+              && get(/databases/$(database)/documents/order_trackers/$(trackerId)).data.stage < 3
+            )
+          );
+
+        allow update: if false;
+        allow delete: if isAdmin() && isValidTrackerId(trackerId) && isValidId(noteId);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // /order_private/{trackerId}
+    // Strictly PII-isolated: Full WhatsApp number & internal admin notes
+    // ------------------------------------------------------------------
+    match /order_private/{trackerId} {
+      allow get: if isAdmin() && isValidTrackerId(trackerId);
+      allow list: if isAdmin();
+
+      // Atomic creation paired with /order_trackers/{trackerId}
+      allow create: if isValidTrackerId(trackerId)
+        && isValidOrderPrivate(incoming(), trackerId)
+        && incoming().internalNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/order_trackers/$(trackerId));
+
+      allow update: if isAdmin()
+        && isValidTrackerId(trackerId)
+        && isValidOrderPrivate(incoming(), trackerId)
+        && incoming().trackerId == existing().trackerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'whatsappFull',
+          'internalNote',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidTrackerId(trackerId);
+    }
+
+    // ------------------------------------------------------------------
+    // /admins/{adminUid}
+    // Trusted RBAC allowlist
+    // ------------------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminUid) && isValidAdminUser(incoming());
+      allow update: if isAdmin() && isValidId(adminUid) && isValidAdminUser(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']);
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+  }
+}
